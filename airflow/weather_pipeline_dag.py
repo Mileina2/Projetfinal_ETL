@@ -1,7 +1,16 @@
+"""Airflow DAG to orchestrate the weather ETL pipeline.
+
+This DAG runs the batch extraction, loading and transformation tasks and then
+produces messages to Kafka for the streaming path. The tasks use BashOperator
+to call the Python scripts present in the repository (adjust paths for the
+Airflow container layout).
+"""
+
 from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
+
 
 default_args = {
     "owner": "etl_owner",
@@ -10,6 +19,7 @@ default_args = {
     "retry_delay": timedelta(minutes=5),
     "email_on_failure": False,
 }
+
 
 with DAG(
     dag_id="weather_pipeline",
@@ -43,5 +53,6 @@ with DAG(
         retries=2,
     )
 
+    # DAG linear flow: extract -> load -> transform -> produce
     extract_weather >> load_to_postgres >> transform_analytics >> produce_kafka
     

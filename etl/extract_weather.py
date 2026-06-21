@@ -1,3 +1,9 @@
+"""Extract current weather data for a set of cities using Open-Meteo API.
+
+The script queries the Open-Meteo `current` endpoint for a pre-defined list of
+cities and writes a CSV `weather_data.csv` used by the rest of the pipeline.
+"""
+
 import requests
 import pandas as pd
 
@@ -20,33 +26,44 @@ cities = {
     "Athens": {"latitude": 37.98, "longitude": 23.72}
 }
 
-weather_records = []
 
-for city_name, coords in cities.items():
-    url = (
-        "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={coords['latitude']}"
-        f"&longitude={coords['longitude']}"
-        "&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
-    )
+def fetch_current_weather(cities_map: dict) -> pd.DataFrame:
+    """Fetch current weather for each city and return a pandas DataFrame.
 
-    response = requests.get(url)
-    data = response.json()
-    current = data["current"]
+    Args:
+        cities_map: mapping of city name to latitude/longitude.
+    Returns:
+        DataFrame with columns: city, time, temperature, humidity, wind_speed
+    """
+    weather_records = []
 
-    weather_record = {
-        "city": city_name,
-        "time": current["time"],
-        "temperature": current["temperature_2m"],
-        "humidity": current["relative_humidity_2m"],
-        "wind_speed": current["wind_speed_10m"]
-    }
+    for city_name, coords in cities_map.items():
+        url = (
+            "https://api.open-meteo.com/v1/forecast"
+            f"?latitude={coords['latitude']}"
+            f"&longitude={coords['longitude']}"
+            "&current=temperature_2m,relative_humidity_2m,wind_speed_10m"
+        )
 
-    weather_records.append(weather_record)
+        response = requests.get(url)
+        data = response.json()
+        current = data.get("current", {})
+
+        # Build a normalized record for downstream processing
+        weather_record = {
+            "city": city_name,
+            "time": current.get("time"),
+            "temperature": current.get("temperature_2m"),
+            "humidity": current.get("relative_humidity_2m"),
+            "wind_speed": current.get("wind_speed_10m")
+        }
+
+        weather_records.append(weather_record)
+
+    return pd.DataFrame(weather_records)
 
 
-df = pd.DataFrame(weather_records)
-
-print(df)
-
-df.to_csv("weather_data.csv", index=False)
+if __name__ == "__main__":
+    df = fetch_current_weather(cities)
+    print(df)
+    df.to_csv("weather_data.csv", index=False)

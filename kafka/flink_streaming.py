@@ -1,11 +1,21 @@
-﻿from pyflink.table import EnvironmentSettings, TableEnvironment
+﻿"""PyFlink streaming job: read JSON from Kafka, aggregate and write to Postgres.
+
+This script creates a Kafka source table, performs 1-minute tumbling aggregations
+and writes results to a JDBC sink (`weather_analytics`). The job is intended to be
+submitted to the Flink JobManager (container) with the connectors present on the
+Flink classpath.
+"""
+
+from pyflink.table import EnvironmentSettings, TableEnvironment
 
 
 def main():
+    # Create TableEnvironment in streaming mode
     env_settings = EnvironmentSettings.in_streaming_mode()
     t_env = TableEnvironment.create(env_settings)
 
-    # Source: Kafka topic with JSON messages
+    # Source: Kafka topic with JSON messages. `time` is provided as ISO-8601 string
+    # and converted to TIMESTAMP via computed column `ts`. A small watermark is set.
     t_env.execute_sql(
         """
         CREATE OR REPLACE TABLE kafka_source (
@@ -19,7 +29,7 @@ def main():
         ) WITH (
             'connector' = 'kafka',
             'topic' = 'weather_topic',
-            'properties.bootstrap.servers' = 'kafka:9092',
+            'properties.bootstrap.servers' = 'weather_kafka:9092',
             'properties.group.id' = 'flink_group',
             'format' = 'json',
             'json.timestamp-format.standard' = 'ISO-8601',
@@ -28,7 +38,7 @@ def main():
         """
     )
 
-    # Sink: Postgres via JDBC
+    # Sink: Postgres via JDBC. Primary key is logical; Flink will upsert accordingly.
     t_env.execute_sql(
         """
         CREATE OR REPLACE TABLE jdbc_sink (
@@ -50,6 +60,7 @@ def main():
     )
 
     # Insert aggregated results (1-minute tumbling windows)
+    # Calculation_date is the window start cast to DATE for daily aggregation keys.
     t_env.execute_sql(
         """
         INSERT INTO jdbc_sink

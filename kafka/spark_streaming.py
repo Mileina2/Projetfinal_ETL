@@ -1,8 +1,16 @@
+schema = StructType([
+"""Spark Structured Streaming job (alternative to Flink).
+
+This module demonstrates how to consume Kafka, compute 1-minute aggregates and
+upsert results into Postgres using a foreachBatch writer.
+"""
+
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import from_json, col, window
 from pyspark.sql.types import StructType, StructField, StringType, TimestampType, DoubleType, IntegerType
 import pandas as pd
 from sqlalchemy import create_engine, text
+
 
 # Postgres connection (used inside foreachBatch via SQLAlchemy)
 DB_USER = "weather_user"
@@ -26,11 +34,18 @@ schema = StructType([
 
 
 def upsert_batch(df, epoch_id):
-    # df is a Spark DataFrame with columns: city, window, avg_temperature, avg_humidity, avg_wind_speed
+    """Convert micro-batch to pandas and upsert rows into Postgres.
+
+    Args:
+        df: Spark DataFrame for the batch.
+        epoch_id: Spark epoch id (unused here but required by API).
+    """
+    # If there are no rows, skip the upsert
     if df.count() == 0:
         return
 
     pdf = df.toPandas()
+    # derive a calculation date from window column (window start)
     pdf["calculation_date"] = pd.to_datetime(pdf["window"]).dt.date
 
     upsert_sql = text(

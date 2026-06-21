@@ -1,5 +1,12 @@
+"""Transform staging data into analytics table.
+
+This script reads from `staging_weather`, computes per-city aggregates and
+upserts them into `weather_analytics`. It is idempotent via ON CONFLICT upsert.
+"""
+
 import pandas as pd
 from sqlalchemy import create_engine, text
+
 
 DB_USER = "weather_user"
 DB_PASSWORD = "weather_password"
@@ -11,13 +18,17 @@ engine = create_engine(
     f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 )
 
-query = "SELECT city, temperature, humidity, wind_speed FROM staging_weather"
 
-df = pd.read_sql(query, engine)
+def transform_and_upsert():
+    """Compute aggregates from staging and upsert into analytics table."""
+    query = "SELECT city, temperature, humidity, wind_speed FROM staging_weather"
 
-if df.empty:
-    print("Aucune donnée dans staging_weather — transformation sautée")
-else:
+    df = pd.read_sql(query, engine)
+
+    if df.empty:
+        print("Aucune donnée dans staging_weather — transformation sautée")
+        return
+
     agg = df.groupby("city").agg(
         avg_temperature=("temperature", "mean"),
         avg_humidity=("humidity", "mean"),
@@ -46,3 +57,7 @@ else:
             conn.execute(upsert_sql, params)
 
     print("Table `weather_analytics` mise à jour.")
+
+
+if __name__ == "__main__":
+    transform_and_upsert()

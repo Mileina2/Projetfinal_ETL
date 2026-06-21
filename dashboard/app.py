@@ -1,8 +1,16 @@
+"""Streamlit dashboard to visualize weather analytics stored in Postgres.
+
+This app queries the `weather_analytics` table and shows multiple visualizations
+that are useful during demo and validation.
+"""
+
 import pandas as pd
 import streamlit as st
 import plotly.express as px
 from sqlalchemy import create_engine
 
+
+# Database configuration (adjust for Docker containers if necessary)
 DB_USER = "weather_user"
 DB_PASSWORD = "weather_password"
 DB_HOST = "localhost"
@@ -13,13 +21,16 @@ engine = create_engine(
     f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 )
 
+
 st.set_page_config(
     page_title="Weather Monitoring Dashboard",
     layout="wide"
 )
 
+
 st.title("Weather Monitoring Dashboard")
 st.write("Real-time weather analytics from Open-Meteo API")
+
 
 query = """
 SELECT 
@@ -32,6 +43,8 @@ FROM weather_analytics
 ORDER BY city;
 """
 
+
+# Load analytics into pandas DataFrame
 df = pd.read_sql(query, engine)
 
 if df.empty:
@@ -41,6 +54,7 @@ else:
     last_update = df["calculation_date"].max()
     st.info(f"Dernière mise à jour : {last_update}")
 
+    # allow selecting cities to focus the visualizations
     selected_cities = st.multiselect(
         "Choisir les villes à afficher",
         options=df["city"].unique(),
@@ -49,15 +63,20 @@ else:
 
     df_filtered = df[df["city"].isin(selected_cities)]
 
+
 st.subheader("Weather Analytics Table")
 st.dataframe(df_filtered)
 
+
 col1, col2, col3 = st.columns(3)
 
+# Key metrics
 col1.metric("Average Temperature", f"{df_filtered['avg_temperature'].mean():.1f} °C")
 col2.metric("Average Humidity", f"{df_filtered['avg_humidity'].mean():.1f} %")
 col3.metric("Average Wind Speed", f"{df_filtered['avg_wind_speed'].mean():.1f} km/h")
 
+
+# Multiple visualizations for the demo
 fig_temp = px.bar(
     df_filtered,
     x="city",
